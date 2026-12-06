@@ -886,27 +886,44 @@ const auth = (() => {
   ];
   const MEMBER_OPTIONS_HTML = () =>
     MEMBER_TIERS.map(t => `<option value="${t.key}">${t.name}（${Math.round(t.discount * 100)}%）</option>`).join("");
+  const ROOM_RENAME_MAP = {
+    "【叠语】 侧海景双床房": "【汐野】亲子叠语双床房",
+    "【静谧】 侧海景大床房": "【沐野】全屋智能大床房",
+    "【静谧】 侧海景优享大床房": "【归野】全屋智能优享大床房",
+    "【静谧】 侧海景优享双床房": "【归野】全屋智能优享双床房",
+    "【顶奢】 全海景顶层大床房": "【顶奢】顶层大床房",
+    "【野奢】 全海景私汤三床房": "【野奢】家庭亲子三床房",
+    "【野奢】 全海景私汤双卧套房": "【野奢】双卧套房"
+  };
+  const migrateRoomName = (n) => Object.prototype.hasOwnProperty.call(ROOM_RENAME_MAP, n) ? ROOM_RENAME_MAP[n] : n;
+  const migrateRoomNames = (arr) => {
+    if (!Array.isArray(arr)) return arr;
+    let changed = false;
+    const out = arr.map(n => { const m = migrateRoomName(n); if (m !== n) changed = true; return m; });
+    return changed ? out : arr;
+  };
   const loadRoomsFromStorage = () => safeStore.get(STORAGE_KEY, null);
   const saveRoomsToStorage = () => { safeStore.set(STORAGE_KEY, rooms.map(r => ({ name: r.name, member: r.member, flash: !!r.flash }))); };
   const defaultRooms = [
-    { name: "【叠语】 侧海景双床房",    member: "gold" },
-    { name: "【静谧】 侧海景大床房",    member: "gold" },
-    { name: "【静谧】 侧海景优享大床房",  member: "gold" },
-    { name: "【静谧】 侧海景优享双床房",  member: "gold" },
-    { name: "【顶奢】 全海景顶层大床房",  member: "gold" },
-    { name: "【野奢】 全海景私汤三床房",  member: "gold" },
-    { name: "【野奢】 全海景私汤双卧套房", member: "gold" },
+    { name: "【汐野】亲子叠语双床房",   member: "gold" },
+    { name: "【沐野】全屋智能大床房",   member: "gold" },
+    { name: "【归野】全屋智能优享大床房", member: "gold" },
+    { name: "【归野】全屋智能优享双床房", member: "gold" },
+    { name: "【顶奢】顶层大床房",     member: "gold" },
+    { name: "【野奢】家庭亲子三床房",   member: "gold" },
+    { name: "【野奢】双卧套房",      member: "gold" },
   ];
   const savedRooms = loadRoomsFromStorage();
   let rooms = JSON.parse(JSON.stringify(defaultRooms));
   const isValidTier = (k) => MEMBER_TIERS.some(t => t.key === k);
   if (Array.isArray(savedRooms)) {
     rooms.forEach(r => {
-      const sr = savedRooms.find(s => s && typeof s === "object" && s.name === r.name);
+      const sr = savedRooms.find(s => s && typeof s === "object" && migrateRoomName(s.name) === r.name);
       if (!sr) return;
       if (isValidTier(sr.member)) r.member = sr.member;
       if (typeof sr.flash === "boolean") r.flash = sr.flash;
     });
+    if (savedRooms.some(s => s && typeof s === "object" && migrateRoomName(s.name) !== s.name)) saveRoomsToStorage();
   }
   const DEFAULT_SETTINGS = { commissionPct: 12, pointsPct: 5, flashPct: 0, yuntiPct: 2 };
   const _rawSettings = safeStore.get(SETTINGS_KEY, null);
@@ -973,7 +990,13 @@ const auth = (() => {
   } else {
     extras = normExtras(_savedExtras);
   }
+  let extrasMigrated = false;
+  extras.forEach(ex => {
+    const next = migrateRoomNames(ex.rooms);
+    if (next !== ex.rooms) { ex.rooms = next; extrasMigrated = true; }
+  });
   const saveExtras = () => safeStore.set(EXTRAS_KEY, extras);
+  if (extrasMigrated) saveExtras();
   const genId = () => "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const SUBSIDIES_KEY = STORAGE_KEY + "_subsidies";
   const rawSubsidies = safeStore.get(SUBSIDIES_KEY, []);
@@ -986,7 +1009,13 @@ const auth = (() => {
       rooms: Array.isArray(s.rooms) ? s.rooms.filter(r => typeof r === "string") : []
     };
   });
+  let subsidiesMigrated = false;
+  subsidies.forEach(s => {
+    const next = migrateRoomNames(s.rooms);
+    if (next !== s.rooms) { s.rooms = next; subsidiesMigrated = true; }
+  });
   const saveSubsidies = () => safeStore.set(SUBSIDIES_KEY, subsidies);
+  if (subsidiesMigrated) saveSubsidies();
   let history = safeStore.get(STORAGE_KEY + "_history", []);
   const saveHistory = () => { safeStore.set(STORAGE_KEY + "_history", history); };
   const addHistory = (record) => {
